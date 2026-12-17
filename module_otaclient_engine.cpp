@@ -44,14 +44,9 @@ void otaclientTimer() {
     DEBUGOTACLIENT("OtaClient timeout %d min. ", timeout);
     SetTimerTask(otaclientTimer, SEC * MINUTES * timeout);
     
-    // Check for updates on each timer tick
-    module_otaclient.checkForUpdates();
-}
-
-// ========== LOOP TASK (called via eertos timer every 50ms) ==========
-void otaclientLoopTask() {
-    module_otaclient.loop();
-    SetTimerTask(otaclientLoopTask, 50);
+    // Проверку выполняем в loop() (core_loop_net, вне systemLock): блокирующий HTTP
+    // внутри TaskManager под systemLock приводит к deadlock с AsyncTCP.
+    module_otaclient._checkRequested = true;
 }
 
 // ============================================================
@@ -111,6 +106,12 @@ void CLASS_MODULE_OTACLIENT::onWiFiConnect() {
 void CLASS_MODULE_OTACLIENT::loop() {
     // Don't process any loop actions while update is in progress
     if (_updateInProgress) {
+        return;
+    }
+
+    if (_checkRequested) {
+        _checkRequested = false;
+        checkForUpdates();
         return;
     }
     
@@ -798,9 +799,6 @@ void CLASS_MODULE_OTACLIENT::checkForUpdates() {
     
     _updateInProgress = true;
     
-    // Stop the loop task timer to prevent re-entrancy during update
-    DelTimerTask(otaclientLoopTask);
-    
     // ========== СМЕНА СБОРКИ ==========
     // Принудительно прошиваем FW целевого env, затем его FS, одним циклом.
     // Рестарт — только когда прошито всё, что есть в манифесте (FW + FS).
@@ -810,7 +808,6 @@ void CLASS_MODULE_OTACLIENT::checkForUpdates() {
         if (!firmwareEntry) {
             DEBUGOTACLIENT("Switch: no firmware for target %s, aborting\n", effectiveTargetEnv().c_str());
             _updateInProgress = false;
-            SetTimerTask(otaclientLoopTask, 50);
             return;
         }
         
@@ -832,7 +829,6 @@ void CLASS_MODULE_OTACLIENT::checkForUpdates() {
         // повтор сработает при следующей проверке, пока targetEnv != BUILD_ENV.
         DEBUGOTACLIENT("Switch incomplete (fw=%d, fs=%d), keeping switch armed\n", fwOk, fsOk);
         _updateInProgress = false;
-        SetTimerTask(otaclientLoopTask, 50);
         if (_fsEnded) {
             fsRemount();
             _fsEnded = false;
@@ -864,9 +860,6 @@ void CLASS_MODULE_OTACLIENT::checkForUpdates() {
     }
     
     _updateInProgress = false;
-    
-    // Re-enable loop task timer after update completes (or fails)
-    SetTimerTask(otaclientLoopTask, 50);
     
     // If FS was ended during update attempt, try to remount it
     if (_fsEnded) {

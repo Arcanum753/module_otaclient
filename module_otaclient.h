@@ -14,7 +14,6 @@
 #include "module_otaclient_types.h"
 
 void otaclientTimer(void);
-void otaclientLoopTask(void);
 
 class CLASS_MODULE_OTACLIENT : public CLASS_CORE_OTA {
 public:
@@ -81,6 +80,7 @@ private:
     void registerCustomRoutes() override;
     
     uint8_t _isStarted;
+    bool _checkRequested;
     bool _updateInProgress;
     uint8_t _updateRetries;
     uint16_t _lastReportedPercent;  // For progress reporting (5% step)

@@ -15,6 +15,7 @@ CLASS_MODULE_OTACLIENT module_otaclient;
 
 CLASS_MODULE_OTACLIENT::CLASS_MODULE_OTACLIENT() {
     _isStarted = false;
+    _checkRequested = false;
     _updateInProgress = false;
     _updateRetries = 0;
     _lastReportedPercent = 0;
@@ -37,7 +38,6 @@ void CLASS_MODULE_OTACLIENT::begin(String _hostname, String _password) {
     
     _isStarted = true;
     SetTimerTask(otaclientTimer, SEC * MINUTES * module_otaclient.getTimeOut());
-    SetTimerTask(otaclientLoopTask, 50);
 }
 
 void CLASS_MODULE_OTACLIENT::begin(ModContext& ctx) {

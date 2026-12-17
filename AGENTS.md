@@ -50,6 +50,16 @@
 `module_otaclient.cpp` (шаблонный блок), `module_otaclient_engine.cpp` (манифест, HTTP,
 автомат обновления).
 
+## Таймер и loop (systemLock)
+
+`otaclientTimer()` (EERTOS-таймер, вызывается из `TaskManager()` под `systemLock`) только
+взводит флаг `_checkRequested`. Блокирующие HTTP/FS-операции (`checkForUpdates()`, тест и
+обновление) выполняются в `loop()`, который вызывается из `core_loop_net` вне `systemLock`.
+Отдельного `otaclientLoopTask` через EERTOS нет. Причина: синхронный `WiFiClient` под
+`systemLock` (например, connect-таймаут к недоступному серверу) блокирует веб-задачу
+`async_tcp`, очередь событий AsyncTCP (32) переполняется, lwIP tcpip-поток встаёт в
+`xQueueSend`, а `request->send()` ждёт его вечно — deadlock и `task_wdt` на `async_tcp`.
+
 ## Ссылки
 
 - Ядро и конвенции: `../../TRS.md`
