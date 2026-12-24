@@ -36,6 +36,11 @@
 #define OTACLIENT_CHUNK_SIZE      1024
 #endif
 
+// Глобальный флаг занятости: владелец, срок аренды и троттлинг повтора при занятости (мс)
+#define OTACLIENT_BUSY_OWNER       "otaclient"
+#define OTACLIENT_BUSY_LEASE_MS    90000UL
+#define OTACLIENT_BUSY_RETRY_MS    1000UL
+
 // Test result codes
 #define OTACLIENT_TEST_IDLE       0
 #define OTACLIENT_TEST_PENDING    1

@@ -13,7 +13,7 @@
 - **Registry:** только `object=module_otaclient`, `define=MODULE_OTACLIENT`. Размещается в **core**-группах (begin/web_Init/loop) рядом с базовым OTA, а не через флаги `web`/`loop` (особый случай генератора registry).
 - **Только для платформы:** обе (ESP8266/ESP32)
 - **Зависит от модулей:** —
-- **Зависит от ядра:** `core_ota` (базовый класс и общие маршруты `/update*`), `core_web`, `core_sys`, `core_json`, `core_wifi`, `core_ntp`
+- **Зависит от ядра:** `core_ota` (базовый класс и общие маршруты `/update*`), `core_web`, `core_sys`, `core_json`, `core_wifi`, `core_ntp`, `core_state`
 
 ## Назначение
 
@@ -31,6 +31,11 @@
 - FR-OTACLIENT-4: Конфиг `/config_otaclient.json`: `timeOut`, `powerOn`, `serverAddress`, `serverPort`, `manifestPath`.
 - FR-OTACLIENT-5: Тестовое подключение (`/otaclient/test`, `/otaclient/teststatus`).
 - FR-OTACLIENT-6: Наследует общие маршруты OTA (`/update*`) и ресурсы `ota.state`, `ota.server_reachable`.
+- FR-OTACLIENT-7: Глобальный `busy`: `loop()` при занятости не начинает работу, заявка
+  сохраняется, повтор — раз в ~1 с (`_nextBusyRetryMs`); сетевая часть выполняется в
+  `_loopWork()` под арендой `otaclient` (90 с), продлевается в `fetchManifest`/`httpGetOpen`/
+  `downloadAndUpdate`/`performUpdateFromStream` (при потере аренды — abort/end и `fsRemount`),
+  освобождается после `_loopWork()`. `/otaclient/test`, `/otaclient/update` при занятости — `409`.
 
 ## Веб-интерфейс
 

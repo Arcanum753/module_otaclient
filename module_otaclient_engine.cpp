@@ -12,6 +12,7 @@
 #include <core_ntp/NtpClientLib.h>
 #include "core_json/core_json.h"
 #include "core_sys/core_sys.h"
+#include "core_state/core_state.h"
 #include "module_otaclient/module_otaclient.h"
 #include "core_sys/eertos.h"
 
@@ -109,6 +110,26 @@ void CLASS_MODULE_OTACLIENT::loop() {
         return;
     }
 
+    bool hasWork = _checkRequested
+                || _testStatusCode == OTACLIENT_TEST_PENDING
+                || _testStatusCode == OTACLIENT_TEST_UPDATING;
+    if (!hasWork) { return; }
+
+    uint32_t now = millis();
+    if ((int32_t)(now - _nextBusyRetryMs) < 0) { return; }
+    if (core_state.isBusy() ||
+        !core_state.busyAcquire(OTACLIENT_BUSY_OWNER, OTACLIENT_BUSY_LEASE_MS)) {
+        // Заявка не теряется: повторяем после освобождения busy.
+        _nextBusyRetryMs = now + OTACLIENT_BUSY_RETRY_MS;
+        DEBUGOTACLIENT("loop deferred: %s\r\n", core_state.busyErrorText().c_str());
+        return;
+    }
+
+    _loopWork();
+    core_state.busyRelease(OTACLIENT_BUSY_OWNER);
+}
+
+void CLASS_MODULE_OTACLIENT::_loopWork() {
     if (_checkRequested) {
         _checkRequested = false;
         checkForUpdates();
@@ -395,6 +416,7 @@ bool CLASS_MODULE_OTACLIENT::fetchManifest(ManifestEntry* entries, int& count) {
     long contentLen = -1;
     String target = effectiveTargetEnv();
     String path = _config.manifestPath + "?target=" + target + "&ver=" + FIRMWARE_VERSION;
+    core_state.busyRenew(OTACLIENT_BUSY_OWNER);
     DEBUGOTACLIENT("fetchManifest: http://%s:%d%s\n",
                    _config.serverAddress.c_str(), (int)_config.serverPort, path.c_str());
 
@@ -433,6 +455,7 @@ bool CLASS_MODULE_OTACLIENT::fetchManifest(ManifestEntry* entries, int& count) {
         }
     }
     client.stop();
+    core_state.busyRenew(OTACLIENT_BUSY_OWNER);
 
     if (payload.length() == 0) {
         DEBUGOTACLIENT("fetchManifest: timeout or empty response\n");
@@ -627,6 +650,19 @@ bool CLASS_MODULE_OTACLIENT::performUpdateFromStream(Stream& stream, size_t size
     size_t remaining = size;
     
     while (remaining > 0) {
+        if (!core_state.busyRenew(OTACLIENT_BUSY_OWNER)) {
+            DEBUGOTACLIENT("Update aborted: busy lease lost at %u/%u\n", totalWritten, size);
+#if defined(ESP32)
+            Update.abort();
+#endif
+#if defined(ESP8266)
+            Update.end();
+#endif
+            ledMacrosUpdateError();
+            fsRemount();
+            _fsEnded = false;
+            return false;
+        }
         size_t toRead = (remaining < OTACLIENT_CHUNK_SIZE) ? remaining : OTACLIENT_CHUNK_SIZE;
         int bytesRead = stream.readBytes(buf, toRead);
         
@@ -719,6 +755,7 @@ bool CLASS_MODULE_OTACLIENT::downloadAndUpdate(const String& url, size_t size, c
     int status = 0;
     bool chunked = false;
     long contentLen = -1;
+    core_state.busyRenew(OTACLIENT_BUSY_OWNER);
     if (!httpGetOpen(client, host, port, path, status, chunked, contentLen)) {
         DEBUGOTACLIENT("downloadAndUpdate: connect/open failed\n");
         return false;
@@ -737,6 +774,7 @@ bool CLASS_MODULE_OTACLIENT::downloadAndUpdate(const String& url, size_t size, c
     }
 
     client.setTimeout(30000); // 30 second timeout for download
+    core_state.busyRenew(OTACLIENT_BUSY_OWNER);
     HttpBodyStream body(client, chunked);
     bool success = performUpdateFromStream(body, size, md5, fileType);
     client.stop();

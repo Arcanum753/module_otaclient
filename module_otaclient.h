@@ -50,6 +50,9 @@ private:
     bool save_config();
     void defaultConfig();
     
+    // Рабочая часть loop() под арендой busy (вызывается из loop()).
+    void _loopWork();
+
     // Смена сборки: целевой env (targetEnv) и режим форсированной прошивки
     String effectiveTargetEnv();
     bool isSwitchMode();
@@ -80,6 +83,7 @@ private:
     void registerCustomRoutes() override;
     
     uint8_t _isStarted;
+    uint32_t _nextBusyRetryMs = 0;
     bool _checkRequested;
     bool _updateInProgress;
     uint8_t _updateRetries;

@@ -5,6 +5,7 @@
 #include "core_ntp/NtpClientLib.h"
 #include "core_json/core_json.h"
 #include "core_sys/core_sys.h"
+#include "core_state/core_state.h"
 #include "module_otaclient/module_otaclient.h"
 #include "core_sys/eertos.h"
 #include "common/common.h"
@@ -93,6 +94,10 @@ void CLASS_MODULE_OTACLIENT::registerCustomRoutes() {
     // Update trigger endpoint
     ESPHTTPServer.on("/otaclient/update", [this](AsyncWebServerRequest *request) {
         if (!ESPHTTPServer.checkAuth(request)) {return request->requestAuthentication(); }
+        if (core_state.isBusy()) {
+            request->send(409, "text/plain", core_state.busyErrorText());
+            return;
+        }
         if (_testStatusCode == OTACLIENT_TEST_UPDATE_AVAIL && _testUpdateName.length() > 0) {
             _testStatusCode = OTACLIENT_TEST_UPDATING;
             _testStatusMessage = "Updating...";
@@ -115,6 +120,11 @@ void CLASS_MODULE_OTACLIENT::registerCustomRoutes() {
 // ========== TEST (async - just sets flag) ==========
 void CLASS_MODULE_OTACLIENT::test(AsyncWebServerRequest *request) {
     DEBUGOTACLIENT("%s\n\r", __FUNCTION__);
+
+    if (core_state.isBusy()) {
+        request->send(409, "text/plain", core_state.busyErrorText());
+        return;
+    }
     
     // Защита от множественных тестов: если тест уже выполняется, отклоняем
     if (_testStatusCode == OTACLIENT_TEST_PENDING) {
