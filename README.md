@@ -20,7 +20,7 @@ Does not define its own resources. Inherits common OTA resources from `core_ota`
 
 | Resource | Type | Description |
 |---|---|---|
-| `ota.state` | STR/ENUM | Common OTA state |
+| `ota.state` | ENUM | Common OTA state: `idle` / `upload` / `verify` / `done` / `error` |
 | `ota.server_reachable` | BOOL | OTA server reachability |
 
 ## Configuration
