@@ -67,3 +67,7 @@ pio run -e esp8266-otaclient
 ```
 
 See [`AGENTS.md`](AGENTS.md) for architecture, busy/mode rules and details.
+
+## License / Лицензия
+
+[MIT License](LICENSE) — распространяется в виде **«как есть» (as-is)** без гарантий и ответственности автора. При использовании в производных проектах приветствуется ссылка на репозиторий и автора: **Фарсиев Ш. А. (псевдоним — Самуил Германович Арканум, [Arcanum753](https://github.com/Arcanum753))**.
