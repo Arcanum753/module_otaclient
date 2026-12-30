@@ -19,6 +19,15 @@
 // Static manifest entries buffer (avoid stack allocation)
 ManifestEntry CLASS_MODULE_OTACLIENT::_manifestEntries[OTACLIENT_MAX_MANIFEST_ENTRIES];
 
+// Режим ядра на время обновления: FW → ota (70), FS → fs_update (60).
+static int otaclientModeForFileType(int fileType) {
+    return (fileType == FILE_TYPE_FILESYSTEM) ? CORE_MODE_FS_UPDATE : CORE_MODE_OTA;
+}
+
+static uint8_t otaclientPrioForFileType(int fileType) {
+    return (fileType == FILE_TYPE_FILESYSTEM) ? 60 : 70;
+}
+
 // ============================================================
 // Свободные функции (EERTOS задачи)
 // ============================================================
@@ -269,7 +278,15 @@ void CLASS_MODULE_OTACLIENT::_loopWork() {
         
         if (_testUpdateName.length() > 0 && _testUpdateUrl.length() > 0) {
             DEBUGOTACLIENT("Loop: starting update for %s\n", _testUpdateName.c_str());
-            bool ok = downloadAndUpdate(_testUpdateUrl, _testUpdateSize, _testUpdateMd5, _testUpdateFileType);
+            bool ok = false;
+            if (core_state.requestMode(otaclientModeForFileType(_testUpdateFileType),
+                                       otaclientPrioForFileType(_testUpdateFileType),
+                                       OTACLIENT_BUSY_OWNER) != BUS_OK) {
+                DEBUGOTACLIENT("Update rejected: %s\n", core_state.modeErrorText().c_str());
+            } else {
+                ok = downloadAndUpdate(_testUpdateUrl, _testUpdateSize, _testUpdateMd5, _testUpdateFileType);
+                core_state.releaseMode(OTACLIENT_BUSY_OWNER);
+            }
             if (ok) {
                 DEBUGOTACLIENT("Update successful, restarting...\n");
                 delay(500);
@@ -650,8 +667,9 @@ bool CLASS_MODULE_OTACLIENT::performUpdateFromStream(Stream& stream, size_t size
     size_t remaining = size;
     
     while (remaining > 0) {
-        if (!core_state.busyRenew(OTACLIENT_BUSY_OWNER)) {
-            DEBUGOTACLIENT("Update aborted: busy lease lost at %u/%u\n", totalWritten, size);
+        if (!core_state.busyRenew(OTACLIENT_BUSY_OWNER)
+            || !core_state.isModeOwner(OTACLIENT_BUSY_OWNER)) {
+            DEBUGOTACLIENT("Update aborted: busy/mode lost at %u/%u\n", totalWritten, size);
 #if defined(ESP32)
             Update.abort();
 #endif
@@ -755,7 +773,11 @@ bool CLASS_MODULE_OTACLIENT::downloadAndUpdate(const String& url, size_t size, c
     int status = 0;
     bool chunked = false;
     long contentLen = -1;
-    core_state.busyRenew(OTACLIENT_BUSY_OWNER);
+    if (!core_state.busyRenew(OTACLIENT_BUSY_OWNER)
+        || !core_state.isModeOwner(OTACLIENT_BUSY_OWNER)) {
+        DEBUGOTACLIENT("downloadAndUpdate: busy/mode lost\n");
+        return false;
+    }
     if (!httpGetOpen(client, host, port, path, status, chunked, contentLen)) {
         DEBUGOTACLIENT("downloadAndUpdate: connect/open failed\n");
         return false;
@@ -789,7 +811,15 @@ bool CLASS_MODULE_OTACLIENT::updateFromEntry(const ManifestEntry* entry, int fil
     String url = "http://" + _config.serverAddress + ":" + String(_config.serverPort) + "/firmware/" + entry->name;
     DEBUGOTACLIENT("Updating %s from %s\n",
                    (fileType == FILE_TYPE_FIRMWARE) ? "firmware" : "FS", url.c_str());
-    return downloadAndUpdate(url, entry->size, entry->md5, fileType);
+    if (core_state.requestMode(otaclientModeForFileType(fileType),
+                               otaclientPrioForFileType(fileType),
+                               OTACLIENT_BUSY_OWNER) != BUS_OK) {
+        DEBUGOTACLIENT("updateFromEntry rejected: %s\n", core_state.modeErrorText().c_str());
+        return false;
+    }
+    bool ok = downloadAndUpdate(url, entry->size, entry->md5, fileType);
+    core_state.releaseMode(OTACLIENT_BUSY_OWNER);
+    return ok;
 }
 
 // ============================================================

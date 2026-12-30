@@ -65,6 +65,17 @@
 `async_tcp`, очередь событий AsyncTCP (32) переполняется, lwIP tcpip-поток встаёт в
 `xQueueSend`, а `request->send()` ждёт его вечно — deadlock и `task_wdt` на `async_tcp`.
 
+## Режим ядра (`core_state`)
+
+- Перед загрузкой `updateFromEntry()` (и путём «Update Now» в `_loopWork()`) берётся
+  режим: FW → `ota` (prio 70), FS → `fs_update` (prio 60), owner `otaclient`
+  (`requestMode(..., OTACLIENT_BUSY_OWNER)`); отказ (занятость чужим владельцем) →
+  загрузка не стартует (`DEBUGOTACLIENT`), `releaseMode` на всех исходах.
+- В `performUpdateFromStream()` и начале `downloadAndUpdate()` кроме `busyRenew`
+  проверяется `isModeOwner("otaclient")`; потеря режима/аренды — abort/end и `fsRemount`.
+- Перед `ESPHTTPServer.restart_esp()` режим уже освобождён; порядок
+  `busyAcquire("otaclient")` → `requestMode` → работа → `releaseMode` → `busyRelease`.
+
 ## Ссылки
 
 - Ядро и конвенции: `../../TRS.md`
