@@ -15,7 +15,7 @@
 
 #define OTACLIENT_TIME_DFLT       5
 #define OTACLIENT_POWERON         true
-#define OTACLIENT_SERVER_ADDR     "192.168.88.171"
+#define OTACLIENT_SERVER_ADDR     "192.168.1.100"
 #define OTACLIENT_SERVER_PORT     8080
 #define OTACLIENT_MANIFEST_PATH   "/manifest.json"
 
