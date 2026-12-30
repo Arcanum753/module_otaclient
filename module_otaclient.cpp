@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Samuil Germanovich Arkanum (https://t.me/Arcanum7)
 #include <Arduino.h>
 #include "version.h"
 #include "main.h"

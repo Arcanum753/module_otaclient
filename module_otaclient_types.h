@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Samuil Germanovich Arkanum (https://t.me/Arcanum7)
 #ifndef _MODULE_OTACLIENT_TYPES_h
 #define _MODULE_OTACLIENT_TYPES_h
 
